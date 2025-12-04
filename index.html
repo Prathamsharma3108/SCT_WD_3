@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tic-Tac-Toe Game - Task 03</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'app-bg': '#0f172a', // Deep slate background
+                        'board-bg': '#1e293b', // Card background
+                        'player-x': '#6366f1', // Indigo Blue (X)
+                        'player-o': '#f43f5e', // Rose Red (O)
+                        'text-light': '#f3f4f6',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Base styles */
+        body {
+            background-color: theme('colors.app-bg');
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: theme('colors.text-light');
+            padding: 20px;
+        }
+
+        /* Styles for the Tic-Tac-Toe grid cells */
+        .cell {
+            width: 100px;
+            height: 100px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 4rem;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+            border: 2px solid theme('colors.gray.600');
+            user-select: none;
+        }
+        
+        /* Specific border removal to form the classic grid appearance */
+        #game-board .cell:nth-child(3n+1) { border-left: none; }
+        #game-board .cell:nth-child(3n) { border-right: none; }
+        #game-board .cell:nth-child(-n+3) { border-top: none; }
+        #game-board .cell:nth-child(n+7) { border-bottom: none; }
+        
+        /* Highlight cell on hover */
+        .cell:hover:not(.occupied) {
+            background-color: rgba(255, 255, 255, 0.05);
+        }
+        
+        /* Styling for X */
+        .cell.x {
+            color: theme('colors.player-x');
+            text-shadow: 0 0 10px rgba(99, 102, 241, 0.5);
+            pointer-events: none; /* Disable clicking once marked */
+        }
+
+        /* Styling for O */
+        .cell.o {
+            color: theme('colors.player-o');
+            text-shadow: 0 0 10px rgba(244, 63, 94, 0.5);
+            pointer-events: none; /* Disable clicking once marked */
+        }
+
+        /* Styling for the winning cells */
+        .cell.win {
+            background-color: rgba(100, 200, 150, 0.2); /* Light green overlay */
+            animation: pulse-win 0.5s infinite alternate;
+        }
+
+        @keyframes pulse-win {
+            from { opacity: 0.8; }
+            to { opacity: 1; }
+        }
+
+        /* Message Box Styling */
+        #message-box {
+            transition: all 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="w-full max-w-lg bg-board-bg p-8 md:p-10 rounded-3xl shadow-2xl text-center">
+        
+        <h1 class="text-3xl font-bold mb-6 text-text-light">
+            <span class="text-player-x">Tic</span>-<span class="text-player-o">Tac</span>-Toe
+        </h1>
+
+        <!-- Status Message Box -->
+        <div id="message-box" class="mb-6 p-4 rounded-xl font-semibold text-lg bg-gray-700 text-text-light">
+            <span id="game-status">X's Turn</span>
+        </div>
+
+        <!-- Game Board (3x3 Grid) -->
+        <div id="game-board" class="grid grid-cols-3 mx-auto w-fit">
+            <!-- Cells will be dynamically generated here by JavaScript -->
+        </div>
+
+        <!-- Reset Button -->
+        <button id="reset-btn" class="mt-8 px-8 py-3 rounded-full font-semibold transition duration-300 bg-player-x text-white hover:bg-indigo-500 shadow-lg transform hover:scale-105">
+            Reset Game
+        </button>
+        
+        <!-- Game Mode Selection (Currently set to PvP only) -->
+        <p class="text-sm text-gray-400 mt-4">Current Mode: Player vs Player (PvP)</p>
+
+    </div>
+
+    <script>
+        // --- Game Logic ---
+        
+        // DOM Elements
+        const gameBoard = document.getElementById('game-board');
+        const gameStatus = document.getElementById('game-status');
+        const resetBtn = document.getElementById('reset-btn');
+        const messageBox = document.getElementById('message-box');
+
+        // State Variables
+        let boardState = Array(9).fill(null); // Tracks X, O, or null for each cell
+        let currentPlayer = 'X';
+        let isGameActive = true;
+
+        // Winning combinations (indices of the boardState array)
+        const winningCombinations = [
+            [0, 1, 2], [3, 4, 5], [6, 7, 8], // Rows
+            [0, 3, 6], [1, 4, 7], [2, 5, 8], // Columns
+            [0, 4, 8], [2, 4, 6]             // Diagonals
+        ];
+
+        // Function: Renders the initial board structure and attaches click listeners
+        function renderBoard() {
+            gameBoard.innerHTML = ''; // Clear existing board
+            for (let i = 0; i < 9; i++) {
+                const cell = document.createElement('div');
+                cell.classList.add('cell', 'flex', 'items-center', 'justify-center');
+                cell.dataset.index = i;
+                cell.addEventListener('click', () => handleCellClick(i, cell));
+                gameBoard.appendChild(cell);
+            }
+        }
+
+        // Function: Handles a cell click event
+        function handleCellClick(index, cell) {
+            if (boardState[index] || !isGameActive) {
+                return; // Ignore click if cell is occupied or game is over
+            }
+
+            // 1. Update State
+            boardState[index] = currentPlayer;
+
+            // 2. Update UI
+            cell.textContent = currentPlayer;
+            cell.classList.add(currentPlayer.toLowerCase(), 'occupied');
+
+            // 3. Check for Game End
+            if (checkWin()) {
+                endGame(false); // Winner found
+            } else if (checkDraw()) {
+                endGame(true); // Draw
+            } else {
+                // 4. Switch Player
+                switchPlayer();
+            }
+        }
+
+        // Function: Switches the active player
+        function switchPlayer() {
+            currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+            gameStatus.textContent = `${currentPlayer}'s Turn`;
+            
+            // Update message box styling for current player
+            if (currentPlayer === 'X') {
+                messageBox.classList.remove('bg-rose-700/50', 'text-player-o');
+                messageBox.classList.add('bg-indigo-700/50', 'text-player-x');
+            } else {
+                messageBox.classList.remove('bg-indigo-700/50', 'text-player-x');
+                messageBox.classList.add('bg-rose-700/50', 'text-player-o');
+            }
+        }
+
+        // Function: Checks if the current player has won
+        function checkWin() {
+            for (const combination of winningCombinations) {
+                const [a, b, c] = combination;
+                // Check if all three cells in the combination are the same as the current player
+                if (boardState[a] && boardState[a] === boardState[b] && boardState[a] === boardState[c]) {
+                    // Highlight the winning cells
+                    const cells = gameBoard.children;
+                    cells[a].classList.add('win');
+                    cells[b].classList.add('win');
+                    cells[c].classList.add('win');
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Function: Checks if the board is full (a draw)
+        function checkDraw() {
+            // If every cell is non-null, it's a draw
+            return boardState.every(cell => cell !== null);
+        }
+
+        // Function: Ends the game
+        function endGame(isDraw) {
+            isGameActive = false;
+            
+            if (isDraw) {
+                gameStatus.textContent = "It's a Draw!";
+                messageBox.classList.remove('bg-indigo-700/50', 'bg-rose-700/50');
+                messageBox.classList.add('bg-gray-700');
+            } else {
+                gameStatus.textContent = `${currentPlayer} Wins!`;
+                // Winning message keeps the winner's color
+            }
+        }
+
+        // Function: Resets the game state
+        function resetGame() {
+            boardState.fill(null);
+            currentPlayer = 'X';
+            isGameActive = true;
+            
+            // Reset UI
+            renderBoard(); // Re-render to clear all cell content and classes
+            gameStatus.textContent = "X's Turn";
+            
+            // Reset message box styling to X's turn
+            messageBox.classList.remove('bg-gray-700', 'bg-rose-700/50');
+            messageBox.classList.add('bg-indigo-700/50', 'text-player-x');
+        }
+
+        // --- Event Listeners and Initialization ---
+        
+        resetBtn.addEventListener('click', resetGame);
+        
+        // Initial setup
+        resetGame();
+    </script>
+</body>
+</html>
